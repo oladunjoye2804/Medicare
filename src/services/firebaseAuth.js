@@ -1,6 +1,5 @@
 import {
   createUserWithEmailAndPassword,
-  getIdTokenResult,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
@@ -84,20 +83,8 @@ export async function signInForRole(email, password, expectedRole) {
 }
 
 export async function signInAsAdmin(email, password) {
-  requireFirebase();
-  const credential = await signInWithEmailAndPassword(
-    auth,
-    email.trim().toLowerCase(),
-    password
-  );
-  const token = await getIdTokenResult(credential.user, true);
-
-  if (token.claims.admin !== true) {
-    await signOut(auth);
-    throw new Error("This account does not have administrator access.");
-  }
-
-  return credential.user;
+  const { user } = await signInForRole(email, password, "admin");
+  return user;
 }
 
 export async function sendPasswordReset(email) {

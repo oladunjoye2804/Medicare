@@ -23,7 +23,7 @@ npm run dev
 
 Before running the app, create a Firebase project and Web app, enable **Authentication → Email/Password**, create a Firestore database, and fill in the `VITE_FIREBASE_*` values in `.env.local` from Firebase project settings. Paste the contents of `firestore.rules` into **Firestore Database → Rules** and publish them. `.env.local` is ignored by Git.
 
-The Admin portal requires an account with the `admin: true` Firebase custom claim. Set that claim only with the Firebase Admin SDK in a trusted server or one-time administrative script. Never set admin claims from this browser app.
+For personal testing, the Admin portal accepts a Firebase user whose Firestore `users/{uid}` profile has `role: "admin"`. Create or assign that role manually in the Firebase Console; the published rules prevent users from assigning it to themselves. This client-side demo authorization is not a production replacement for Firebase Admin custom claims and backend-enforced permissions.
 
 Production build:
 

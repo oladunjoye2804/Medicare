@@ -100,8 +100,11 @@ export function AuthProvider({ children }) {
           currentRequest !== requestNumber ||
           currentProfileRequest !== profileRequestNumber.current
         ) return;
-        setProfile(profileSnapshot.exists() ? profileSnapshot.data() : null);
-        setIsAdmin(token.claims.admin === true);
+        const nextProfile = profileSnapshot.exists()
+          ? profileSnapshot.data()
+          : null;
+        setProfile(nextProfile);
+        setIsAdmin(token.claims.admin === true || nextProfile?.role === "admin");
       } catch (error) {
         if (
           !active ||
