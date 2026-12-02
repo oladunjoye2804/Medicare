@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { getIdTokenResult, onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot } from "firebase/firestore";
 import { auth, db, firebaseConfigured } from "../firebase";
 
 const AuthContext = createContext(null);
@@ -76,10 +76,14 @@ export function AuthProvider({ children }) {
 
     let active = true;
     let requestNumber = 0;
+    let unsubscribeProfile;
     const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
       const currentRequest = ++requestNumber;
       const currentProfileRequest = ++profileRequestNumber.current;
+      unsubscribeProfile?.();
+      unsubscribeProfile = undefined;
       setUser(nextUser);
+      setProfile(null);
       setAuthError("");
 
       if (!nextUser) {
@@ -91,20 +95,43 @@ export function AuthProvider({ children }) {
 
       setLoading(true);
       try {
-        const [profileSnapshot, token] = await Promise.all([
-          getDoc(doc(db, "users", nextUser.uid)),
-          getIdTokenResult(nextUser),
-        ]);
+        const token = await getIdTokenResult(nextUser);
         if (
           !active ||
           currentRequest !== requestNumber ||
           currentProfileRequest !== profileRequestNumber.current
         ) return;
-        const nextProfile = profileSnapshot.exists()
-          ? profileSnapshot.data()
-          : null;
-        setProfile(nextProfile);
-        setIsAdmin(token.claims.admin === true || nextProfile?.role === "admin");
+        setIsAdmin(token.claims.admin === true);
+        unsubscribeProfile = onSnapshot(
+          doc(db, "users", nextUser.uid),
+          (profileSnapshot) => {
+            if (
+              !active ||
+              currentRequest !== requestNumber ||
+              currentProfileRequest !== profileRequestNumber.current
+            ) return;
+            const nextProfile = profileSnapshot.exists()
+              ? profileSnapshot.data()
+              : null;
+            setProfile(nextProfile);
+            setIsAdmin(
+              token.claims.admin === true || nextProfile?.role === "admin"
+            );
+            setLoading(false);
+          },
+          (error) => {
+            if (
+              !active ||
+              currentRequest !== requestNumber ||
+              currentProfileRequest !== profileRequestNumber.current
+            ) return;
+            console.error("Could not listen to the signed-in user's Firebase profile.", error);
+            setAuthError("Could not load your account details. Check your connection and Firestore rules.");
+            setProfile(null);
+            setIsAdmin(false);
+            setLoading(false);
+          }
+        );
       } catch (error) {
         if (
           !active ||
@@ -115,17 +142,13 @@ export function AuthProvider({ children }) {
         setAuthError("Could not load your account details. Check your connection and Firestore rules.");
         setProfile(null);
         setIsAdmin(false);
-      } finally {
-        if (
-          active &&
-          currentRequest === requestNumber &&
-          currentProfileRequest === profileRequestNumber.current
-        ) setLoading(false);
+        setLoading(false);
       }
     });
 
     return () => {
       active = false;
+      unsubscribeProfile?.();
       unsubscribe();
     };
   }, []);

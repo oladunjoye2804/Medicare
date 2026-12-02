@@ -8,6 +8,20 @@ import {
   signInForRole,
   signOutAccount,
 } from "../services/firebaseAuth";
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+  writeBatch,
+} from "firebase/firestore";
+import { db } from "../firebase";
 
 import {
   doctorMockPatients,
@@ -62,9 +76,12 @@ export function DoctorProvider({ children }) {
   const [doctorOverride, setDoctorOverride] = useState(null);
   const doctor =
     user && profile?.role === "doctor"
-      ? doctorOverride?.id === user.uid
-        ? doctorOverride
-        : { ...profile, id: user.uid, email: user.email }
+      ? {
+          ...(doctorOverride?.id === user.uid ? doctorOverride : {}),
+          ...profile,
+          id: user.uid,
+          email: user.email,
+        }
       : null;
 
   const [patients, setPatients] = useState(() =>
@@ -83,9 +100,19 @@ export function DoctorProvider({ children }) {
     readStorage(MEDICAL_RECORDS_KEY, doctorMockMedicalRecords)
   );
 
-  const [notifications, setNotifications] = useState(() =>
+  const [localNotifications, setLocalNotifications] = useState(() =>
     readStorage(NOTIFICATIONS_KEY, doctorMockNotifications)
   );
+  const [remoteNotificationState, setRemoteNotificationState] = useState({
+    uid: null,
+    items: [],
+  });
+  const notifications =
+    profile?.role === "doctor"
+      ? remoteNotificationState.uid === user?.uid
+        ? remoteNotificationState.items
+        : []
+      : localNotifications;
 
   useEffect(() => {
     localStorage.setItem(PATIENTS_KEY, JSON.stringify(patients));
@@ -112,9 +139,33 @@ export function DoctorProvider({ children }) {
   useEffect(() => {
     localStorage.setItem(
       NOTIFICATIONS_KEY,
-      JSON.stringify(notifications)
+      JSON.stringify(localNotifications)
     );
-  }, [notifications]);
+  }, [localNotifications]);
+
+  useEffect(() => {
+    if (!db || !user?.uid || profile?.role !== "doctor") return undefined;
+
+    const notificationsQuery = query(
+      collection(db, "users", user.uid, "notifications"),
+      orderBy("createdAt", "desc")
+    );
+    return onSnapshot(
+      notificationsQuery,
+      (snapshot) => {
+        setRemoteNotificationState({
+          uid: user.uid,
+          items: snapshot.docs.map((notification) => ({
+            ...notification.data(),
+            id: notification.id,
+          })),
+        });
+      },
+      (error) => {
+        console.error("Could not load doctor notifications from Firestore.", error);
+      }
+    );
+  }, [user?.uid, profile?.role]);
 
   useEffect(() => {
     const refreshSharedData = () => {
@@ -231,68 +282,39 @@ export function DoctorProvider({ children }) {
 
   // DOCTOR VERIFICATION
 
-  const submitVerification = (verificationData) => {
-    if (!doctor) {
+  const submitVerification = async (verificationData) => {
+    if (!doctor || !user?.uid || profile?.role !== "doctor" || !db) {
       return {
         success: false,
         message: "Please log in before submitting verification.",
       };
     }
 
-    const doctors = getDoctors();
-
-    const doctorIndex = doctors.findIndex(
-      (item) => item.id === doctor.id
-    );
-
-    if (doctorIndex === -1) {
-      return {
-        success: false,
-        message: "Doctor account could not be found.",
-      };
-    }
-
-    const updatedDoctor = {
-      ...doctors[doctorIndex],
-      verificationStatus: "pending",
-      verificationData: {
+    const submittedVerification = {
         ...verificationData,
         submittedAt: new Date().toISOString(),
-      },
     };
 
-    doctors[doctorIndex] = updatedDoctor;
-    saveDoctors(doctors);
-
-    const safeDoctor = { ...updatedDoctor };
-    delete safeDoctor.password;
-    setDoctorOverride(safeDoctor);
-    addDoctorNotification({
-      title: "Verification submitted",
-      message: "Your professional verification application is awaiting review.",
-      type: "verification",
-      link: "/doctor/verification-status",
-    });
     try {
-      const adminNotifications = JSON.parse(localStorage.getItem("adminNotifications") || "[]");
-      localStorage.setItem("adminNotifications", JSON.stringify([
-        {
-          id: `A-${crypto.randomUUID()}`,
-          title: "New verification submission",
-          message: `${updatedDoctor.fullName} submitted a verification application.`,
-          date: new Date().toISOString(),
-          read: false,
-        },
-        ...adminNotifications,
-      ].slice(0, 50)));
-    } catch {
-      // localStorage notification data will be rebuilt when available
+      await updateDoc(doc(db, "users", user.uid), {
+        verificationStatus: "pending",
+        verificationData: submittedVerification,
+        updatedAt: serverTimestamp(),
+      });
+      await refreshProfile(user.uid);
+      await addDoctorNotification({
+        title: "Verification submitted",
+        message: "Your professional verification application is awaiting review.",
+        type: "verification",
+        link: "/doctor/verification-status",
+      });
+      return {
+        success: true,
+        message: "Verification application submitted successfully.",
+      };
+    } catch (error) {
+      return { success: false, message: getFirebaseErrorMessage(error) };
     }
-
-    return {
-      success: true,
-      message: "Verification application submitted successfully.",
-    };
   };
 
   const refreshDoctor = () => {
@@ -663,22 +685,39 @@ const updateMedicalRecord = (recordId, recordData) => {
   };
 
   const addDoctorNotification = ({ title, message, type = "system", link = "" }) => {
-    setNotifications((previous) => [
-      {
-        id: `NOT-${crypto.randomUUID()}`,
-        title,
-        message,
-        type,
-        date: new Date().toISOString(),
-        isRead: false,
-        link,
-      },
+    const notification = {
+      title,
+      message,
+      type,
+      date: new Date().toISOString(),
+      isRead: false,
+      link,
+    };
+
+    if (db && user?.uid && profile?.role === "doctor") {
+      addDoc(collection(db, "users", user.uid, "notifications"), {
+        ...notification,
+        createdAt: serverTimestamp(),
+      }).catch((error) => {
+        console.error("Could not save the doctor notification.", error);
+      });
+      return;
+    }
+
+    setLocalNotifications((previous) => [
+      { ...notification, id: `NOT-${crypto.randomUUID()}` },
       ...previous,
     ].slice(0, 50));
   };
 
   const markNotificationRead = (notificationId) => {
-    setNotifications((previous) =>
+    if (db && user?.uid && profile?.role === "doctor") {
+      return updateDoc(
+        doc(db, "users", user.uid, "notifications", notificationId),
+        { isRead: true }
+      );
+    }
+    setLocalNotifications((previous) =>
       previous.map((item) =>
         item.id === notificationId ? { ...item, isRead: true } : item
       )
@@ -686,76 +725,86 @@ const updateMedicalRecord = (recordId, recordData) => {
   };
 
   const markAllNotificationsRead = () => {
-    setNotifications((previous) =>
+    if (db && user?.uid && profile?.role === "doctor") {
+      if (notifications.length === 0) return Promise.resolve();
+      const batch = writeBatch(db);
+      notifications.forEach((item) => {
+        batch.update(
+          doc(db, "users", user.uid, "notifications", item.id),
+          { isRead: true }
+        );
+      });
+      return batch.commit();
+    }
+    setLocalNotifications((previous) =>
       previous.map((item) => ({ ...item, isRead: true }))
     );
   };
 
   const deleteNotification = (notificationId) => {
-    setNotifications((previous) =>
+    if (db && user?.uid && profile?.role === "doctor") {
+      return deleteDoc(
+        doc(db, "users", user.uid, "notifications", notificationId)
+      );
+    }
+    setLocalNotifications((previous) =>
       previous.filter((item) => item.id !== notificationId)
     );
   };
 
-  const decideDoctorVerification = (doctorId, decision, reason = "") => {
-    const doctors = getDoctors();
-    const exists = doctors.some((item) => item.id === doctorId);
-    if (!exists) {
-      return { success: false, message: "Doctor account not found." };
+  const decideDoctorVerification = async (doctorId, decision, reason = "") => {
+    if (!db || profile?.role !== "admin") {
+      return { success: false, message: "Administrator access is required." };
     }
 
     const status = decision === "approve" ? "approved" : "rejected";
-    const nextDoctors = doctors.map((item) =>
-      item.id === doctorId
-        ? {
-            ...item,
-            verificationStatus: status,
-            rejectionReason: status === "rejected" ? reason : "",
-            reviewedAt: new Date().toISOString(),
-          }
-        : item
-    );
-    saveDoctors(nextDoctors);
-
-    if (doctor?.id === doctorId) {
-      const updated = nextDoctors.find((item) => item.id === doctorId);
-      const safeDoctor = { ...updated };
-      delete safeDoctor.password;
-      setDoctorOverride(safeDoctor);
-    }
-
-    addDoctorNotification({
-      title: status === "approved" ? "Verification approved" : "Verification rejected",
-      message:
-        status === "approved"
-          ? "Your professional verification was approved."
-          : `Your verification was rejected. ${reason || "Review the verification requirements."}`,
-      type: "verification",
-      link: "/doctor/verification-status",
-    });
-
     try {
-      const adminNotifications = JSON.parse(localStorage.getItem("adminNotifications") || "[]");
-      localStorage.setItem("adminNotifications", JSON.stringify([
-        {
-          id: `A-${crypto.randomUUID()}`,
-          title: status === "approved" ? "Doctor verification approved" : "Doctor verification rejected",
-          message: `${nextDoctors.find((item) => item.id === doctorId)?.fullName || "A doctor"} verification was ${status}.`,
-          date: new Date().toISOString(),
-          read: false,
-        },
-        ...adminNotifications,
-      ].slice(0, 50)));
-    } catch {
-      // Keep the verification decision even if notification storage is unavailable.
-    }
+      const doctorRef = doc(db, "users", doctorId);
+      const doctorSnapshot = await getDoc(doctorRef);
+      if (!doctorSnapshot.exists() || doctorSnapshot.data().role !== "doctor") {
+        return { success: false, message: "Doctor account not found." };
+      }
+      if (doctorSnapshot.data().verificationStatus !== "pending") {
+        return {
+          success: false,
+          message: "This verification is no longer waiting for review.",
+        };
+      }
 
-    return {
-      success: true,
-      message: status === "approved"
-        ? "Doctor verification approved."
-        : "Doctor verification rejected.",
-    };
+      const doctorName = doctorSnapshot.data().fullName || "Your";
+      const notificationRef = doc(
+        collection(db, "users", doctorId, "notifications")
+      );
+      const batch = writeBatch(db);
+      batch.update(doctorRef, {
+        verificationStatus: status,
+        rejectionReason: status === "rejected" ? reason.trim() : "",
+        reviewedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.set(notificationRef, {
+        title: status === "approved" ? "Verification approved" : "Verification rejected",
+        message:
+          status === "approved"
+            ? "Your professional verification was approved."
+            : `${doctorName}, your verification was rejected. ${reason.trim()}`,
+        type: "verification",
+        link: "/doctor/verification-status",
+        date: new Date().toISOString(),
+        isRead: false,
+        createdAt: serverTimestamp(),
+      });
+      await batch.commit();
+
+      return {
+        success: true,
+        message: status === "approved"
+          ? "Doctor verification approved."
+          : "Doctor verification rejected.",
+      };
+    } catch (error) {
+      return { success: false, message: getFirebaseErrorMessage(error) };
+    }
   };
 
   const value = {

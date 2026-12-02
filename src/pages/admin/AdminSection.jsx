@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Users, Stethoscope, CalendarDays, UserPlus, ShieldCheck,
@@ -13,6 +13,8 @@ import {
   sendPasswordReset,
   signOutAccount,
 } from "../../services/firebaseAuth";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../../firebase";
 
 const read = (key, fallback) => {
   try {
@@ -66,31 +68,55 @@ export function AdminDashboard() {
 }
 
 export function AdminDoctors() {
-  const { getDoctors, decideDoctorVerification } = useDoctor();
-  const [doctors, setDoctors] = useState(getDoctors);
+  const { decideDoctorVerification } = useDoctor();
+  const [doctors, setDoctors] = useState([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState(null);
   const [reason, setReason] = useState("");
+  const [decisionLoading, setDecisionLoading] = useState(false);
 
-  const refresh = () => setDoctors(getDoctors());
+  useEffect(() => {
+    if (!db) return undefined;
+    const doctorQuery = query(
+      collection(db, "users"),
+      where("role", "==", "doctor")
+    );
+    return onSnapshot(
+      doctorQuery,
+      (snapshot) => {
+        setDoctors(snapshot.docs.map((doctorDocument) => ({
+          ...doctorDocument.data(),
+          id: doctorDocument.id,
+        })));
+      },
+      (error) => toast.error(getFirebaseErrorMessage(error))
+    );
+  }, []);
+
   const filtered = doctors.filter((doctor) => {
     const matchesSearch = `${doctor.fullName} ${doctor.email} ${doctor.specialty}`.toLowerCase().includes(search.toLowerCase());
     return matchesSearch && (filter === "all" || doctor.verificationStatus === filter);
   });
 
-  const decide = (id, decision) => {
+  const decide = async (id, decision) => {
+    if (decisionLoading) return;
     if (decision === "reject" && !reason.trim()) {
       toast.error("Please enter a rejection reason.");
       return;
     }
-    const result = decideDoctorVerification(id, decision, reason);
-    if (!result.success) toast.error(result.message);
-    else {
+    setDecisionLoading(true);
+    try {
+      const result = await decideDoctorVerification(id, decision, reason);
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
       toast.success(result.message);
-      refresh();
       setSelected(null);
       setReason("");
+    } finally {
+      setDecisionLoading(false);
     }
   };
 

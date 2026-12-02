@@ -36,6 +36,8 @@ npm run preview
 
 Mother and Doctor accounts are created and authenticated with Firebase Auth. Their role and basic profile are written to `users/{uid}` in Firestore. Password reset uses Firebase email links. The former localStorage demo credentials are no longer used for login.
 
+Doctor verification submissions, Admin approval/rejection decisions, and the resulting Doctor notifications are also stored in Firestore and sync between accounts.
+
 ## Available Features
 
 ### Mother Portal
@@ -72,7 +74,7 @@ Mother and Doctor accounts are created and authenticated with Firebase Auth. The
 
 ## Demo Data Limitations
 
-Beyond authentication and the Firestore user profile, portal records are still demonstration data stored in browser localStorage. They are not shared across users or devices and should not contain real patient information. Portal actions update keys such as:
+Aside from authentication, user profiles, and Doctor verification/notification data, most portal records are still demonstration data stored in browser localStorage. They are not shared across users or devices and should not contain real patient information. Portal actions update keys such as:
 
 - `pregnantCareDoctors`
 - `pregnantCarePatients`

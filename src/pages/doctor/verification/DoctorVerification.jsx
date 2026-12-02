@@ -75,7 +75,7 @@ export default function DoctorVerification() {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!licenseFile || !certificateFile) {
@@ -84,22 +84,23 @@ export default function DoctorVerification() {
     }
 
     setLoading(true);
+    try {
+      const result = await submitVerification({
+        ...formData,
+        licenseDocument: licenseFile,
+        certificateDocument: certificateFile,
+      });
 
-    const result = submitVerification({
-      ...formData,
-      licenseDocument: licenseFile,
-      certificateDocument: certificateFile,
-    });
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
 
-    setLoading(false);
-
-    if (!result.success) {
-      toast.error(result.message);
-      return;
+      toast.success(result.message);
+      navigate("/doctor/verification-status");
+    } finally {
+      setLoading(false);
     }
-
-    toast.success(result.message);
-    navigate("/doctor/verification-status");
   };
 
   return (

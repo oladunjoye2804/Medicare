@@ -1,19 +1,55 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
     match /users/{userId} {
       allow read: if request.auth != null
-        && (request.auth.uid == userId || request.auth.token.admin == true);
+        && (request.auth.uid == userId || isAdmin());
 
       allow create: if request.auth != null
         && request.auth.uid == userId
         && request.resource.data.role in ['mother', 'doctor'];
 
       allow update: if request.auth != null
-        && request.auth.uid == userId
-        && request.resource.data.role == resource.data.role;
+        && request.resource.data.role == resource.data.role
+        && (
+          (
+            request.auth.uid == userId
+            && (
+              resource.data.role != 'doctor'
+              || request.resource.data.verificationStatus == resource.data.verificationStatus
+              || (
+                request.resource.data.verificationStatus == 'pending'
+                && resource.data.verificationStatus in ['not_submitted', 'rejected']
+              )
+            )
+          )
+          || (
+            isAdmin()
+            && resource.data.role == 'doctor'
+            && resource.data.verificationStatus == 'pending'
+            && request.resource.data.verificationStatus in ['approved', 'rejected']
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['verificationStatus', 'rejectionReason', 'reviewedAt', 'updatedAt'])
+          )
+        );
 
       allow delete: if false;
+
+      match /notifications/{notificationId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create: if isAdmin()
+          || (request.auth != null && request.auth.uid == userId);
+        allow update: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['isRead']);
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
     }
   }
 }

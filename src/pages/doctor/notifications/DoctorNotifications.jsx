@@ -3,11 +3,47 @@ import { useNavigate } from "react-router-dom";
 import { Bell, CheckCheck, Trash2, Filter } from "lucide-react";
 import toast from "react-hot-toast";
 import { useDoctor } from "../../../contexts/DoctorContext";
+import { getFirebaseErrorMessage } from "../../../services/firebaseAuth";
 
 export default function DoctorNotifications() {
   const navigate = useNavigate();
   const { notifications, markNotificationRead, markAllNotificationsRead, deleteNotification } = useDoctor();
   const [filter, setFilter] = useState("all");
+
+  const markAllRead = async () => {
+    try {
+      await markAllNotificationsRead();
+      toast.success("All notifications marked as read.");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    }
+  };
+
+  const markRead = async (notificationId) => {
+    try {
+      await markNotificationRead(notificationId);
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    }
+  };
+
+  const openNotification = async (item) => {
+    try {
+      await markNotificationRead(item.id);
+      if (item.link) navigate(item.link);
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    }
+  };
+
+  const removeNotification = async (notificationId) => {
+    try {
+      await deleteNotification(notificationId);
+      toast.success("Notification deleted.");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    }
+  };
 
   const filtered = notifications.filter((item) =>
     filter === "all" ? true : filter === "unread" ? !item.isRead : item.isRead
@@ -22,10 +58,7 @@ export default function DoctorNotifications() {
         </div>
         <button
           type="button"
-          onClick={() => {
-            markAllNotificationsRead();
-            toast.success("All notifications marked as read.");
-          }}
+          onClick={markAllRead}
           className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 px-4 py-3 text-sm font-bold text-emerald-700 hover:bg-emerald-50"
         >
           <CheckCheck size={17} /> Mark all read
@@ -54,10 +87,7 @@ export default function DoctorNotifications() {
               <div key={item.id} className={`flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between ${item.isRead ? "" : "rounded-xl bg-emerald-50/60 px-3"}`}>
                 <button
                   type="button"
-                  onClick={() => {
-                    markNotificationRead(item.id);
-                    if (item.link) navigate(item.link);
-                  }}
+                  onClick={() => openNotification(item)}
                   className="min-w-0 flex-1 text-left"
                 >
                   <div className="flex items-center gap-2">
@@ -69,11 +99,11 @@ export default function DoctorNotifications() {
                 </button>
                 <div className="flex shrink-0 gap-2">
                   {!item.isRead && (
-                    <button type="button" onClick={() => markNotificationRead(item.id)} className="rounded-lg border border-slate-200 p-2 text-emerald-600 hover:bg-white" aria-label="Mark notification read">
+                    <button type="button" onClick={() => markRead(item.id)} className="rounded-lg border border-slate-200 p-2 text-emerald-600 hover:bg-white" aria-label="Mark notification read">
                       <CheckCheck size={16} />
                     </button>
                   )}
-                  <button type="button" onClick={() => { deleteNotification(item.id); toast.success("Notification deleted."); }} className="rounded-lg border border-slate-200 p-2 text-red-500 hover:bg-white" aria-label="Delete notification">
+                  <button type="button" onClick={() => removeNotification(item.id)} className="rounded-lg border border-slate-200 p-2 text-red-500 hover:bg-white" aria-label="Delete notification">
                     <Trash2 size={16} />
                   </button>
                 </div>
