@@ -1,111 +1,54 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, LockKeyhole } from "lucide-react";
+import { ArrowLeft, Mail } from "lucide-react";
 import toast from "react-hot-toast";
 import AuthLayout from "../../../layouts/AuthLayout";
-import { useDoctor } from "../../../contexts/DoctorContext";
-
+import {
+  getFirebaseErrorMessage,
+  sendPasswordReset,
+} from "../../../services/firebaseAuth";
 
 export default function DoctorForgotPassword() {
   const navigate = useNavigate();
-  const { resetPassword } = useDoctor();
-
-  const [formData, setFormData] = useState({
-    email: "",
-    newPassword: "",
-    confirmPassword: "",
-  });
-
+  const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (formData.newPassword.length < 8) {
-      toast.error("Password must be at least 8 characters.");
-      return;
-    }
-
-    if (formData.newPassword !== formData.confirmPassword) {
-      toast.error("Passwords do not match.");
-      return;
-    }
-
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setLoading(true);
-
-    const result = resetPassword(
-      formData.email.trim(),
-      formData.newPassword
-    );
-
-    setLoading(false);
-
-    if (!result.success) {
-      toast.error(result.message);
-      return;
+    try {
+      await sendPasswordReset(email);
+      toast.success("Password reset instructions have been sent to your email.");
+      navigate("/doctor/login");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
+      setLoading(false);
     }
-
-    toast.success(result.message);
-    navigate("/doctor/login");
   };
 
   return (
     <AuthLayout
       title="Reset Password"
-      subtitle="Enter your account email and choose a new password."
+      subtitle="Enter your email and Firebase will send you a secure password reset link."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-2">
             Email Address
           </label>
-          <input
-            type="email"
-            name="email"
-            value={formData.email}
-            onChange={handleChange}
-            placeholder="Enter your registered email"
-            required
-            className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">
-            New Password
-          </label>
-          <input
-            type="password"
-            name="newPassword"
-            value={formData.newPassword}
-            onChange={handleChange}
-            placeholder="Enter new password"
-            minLength={8}
-            required
-            className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-slate-700 mb-2">
-            Confirm New Password
-          </label>
-          <input
-            type="password"
-            name="confirmPassword"
-            value={formData.confirmPassword}
-            onChange={handleChange}
-            placeholder="Confirm new password"
-            required
-            className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:border-emerald-500"
-          />
+          <div className="relative">
+            <Mail className="absolute left-3 top-3.5 text-slate-400" size={18} />
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="Enter your registered email"
+              autoComplete="email"
+              required
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 pl-11 outline-none focus:border-emerald-500"
+            />
+          </div>
         </div>
 
         <button
@@ -113,8 +56,8 @@ export default function DoctorForgotPassword() {
           disabled={loading}
           className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold py-3 rounded-xl transition"
         >
-          <LockKeyhole size={19} />
-          {loading ? "Updating..." : "Update Password"}
+          <Mail size={19} />
+          {loading ? "Sending..." : "Send Reset Link"}
         </button>
       </form>
 

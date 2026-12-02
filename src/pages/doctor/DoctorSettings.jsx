@@ -3,11 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Bell, Lock, LogOut, Save } from "lucide-react";
 import toast from "react-hot-toast";
 import { useDoctor } from "../../contexts/DoctorContext";
+import { getFirebaseErrorMessage } from "../../services/firebaseAuth";
 
 export default function DoctorSettings() {
   const navigate = useNavigate();
   const { doctor, logout, resetPassword } = useDoctor();
-  const [password, setPassword] = useState({ current: "", next: "", confirm: "" });
+  const [resetLoading, setResetLoading] = useState(false);
   const [preferences, setPreferences] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("doctorPreferences") || '{"requests":true,"appointments":true,"verification":true}');
@@ -23,27 +24,26 @@ export default function DoctorSettings() {
     toast.success("Notification preference saved.");
   };
 
-  const changePassword = (event) => {
+  const changePassword = async (event) => {
     event.preventDefault();
     if (!doctor) return;
-    if (password.next.length < 8) {
-      toast.error("New password must be at least 8 characters.");
-      return;
-    }
-    if (password.next !== password.confirm) {
-      toast.error("Passwords do not match.");
-      return;
-    }
-    const result = resetPassword(doctor.email, password.next);
-    if (!result.success) toast.error(result.message);
-    else {
-      toast.success(result.message);
-      setPassword({ current: "", next: "", confirm: "" });
+    setResetLoading(true);
+    try {
+      const result = await resetPassword(doctor.email);
+      if (!result.success) toast.error(result.message);
+      else toast.success(result.message);
+    } finally {
+      setResetLoading(false);
     }
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+      return;
+    }
     navigate("/doctor/login");
   };
 
@@ -77,20 +77,10 @@ export default function DoctorSettings() {
         <section className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6">
           <div className="mb-5 flex items-center gap-3">
             <div className="rounded-xl bg-blue-50 p-3 text-blue-600"><Lock size={20} /></div>
-            <div><h2 className="font-semibold text-slate-800">Change Password</h2><p className="text-xs text-slate-400">Demo account password settings</p></div>
+            <div><h2 className="font-semibold text-slate-800">Change Password</h2><p className="text-xs text-slate-400">Firebase will email you a secure reset link</p></div>
           </div>
           <form onSubmit={changePassword} className="space-y-4">
-            {[
-              ["current", "Current password"],
-              ["next", "New password"],
-              ["confirm", "Confirm new password"],
-            ].map(([key, label]) => (
-              <label key={key} className="block text-sm font-medium text-slate-700">
-                {label}
-                <input type="password" value={password[key]} onChange={(event) => setPassword((previous) => ({ ...previous, [key]: event.target.value }))} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-emerald-500" />
-              </label>
-            ))}
-            <button className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white"><Save size={16} /> Update Password</button>
+            <button disabled={resetLoading} className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-60"><Save size={16} /> {resetLoading ? "Sending..." : "Send Reset Link"}</button>
           </form>
         </section>
       </div>

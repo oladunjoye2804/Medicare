@@ -4,9 +4,15 @@ import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, UserRound, Mail, Phone, Lock } from "lucide-react";
 import AuthLayout from "../../layouts/AuthLayout";
 import toast from "react-hot-toast";
+import { useAuth } from "../../contexts/AuthContext";
+import {
+  createAccount,
+  getFirebaseErrorMessage,
+} from "../../services/firebaseAuth";
 
 function MotherRegister() {
   const navigate = useNavigate();
+  const { refreshProfile } = useAuth();
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -30,7 +36,7 @@ function MotherRegister() {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (form.password.length < 8) {
@@ -49,23 +55,33 @@ function MotherRegister() {
     }
 
     setLoading(true);
-
-    setTimeout(() => {
+    try {
+      const profile = {
+        role: "mother",
+        fullName: form.fullName.trim(),
+        phone: form.phone.trim(),
+        dateOfBirth: form.dateOfBirth,
+      };
+      const { user } = await createAccount({
+        email: form.email,
+        password: form.password,
+        profile,
+      });
+      await refreshProfile(user.uid);
+      localStorage.setItem("motherSession", "active");
+      localStorage.setItem("motherName", profile.fullName);
+      localStorage.setItem("motherEmail", user.email || form.email);
       localStorage.setItem(
         "motherAccount",
-        JSON.stringify({
-          fullName: form.fullName.trim(),
-          email: form.email.trim().toLowerCase(),
-          phone: form.phone.trim(),
-          dateOfBirth: form.dateOfBirth,
-          password: form.password,
-        })
+        JSON.stringify({ ...profile, email: user.email })
       );
-
-      setLoading(false);
       toast.success("Account created successfully!");
-      navigate("/mother/login");
-    }, 700);
+      navigate("/mother/dashboard");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const inputClass =

@@ -3,34 +3,35 @@ import { useNavigate } from "react-router-dom";
 import { Mail, Lock, ShieldCheck } from "lucide-react";
 import toast from "react-hot-toast";
 import AuthLayout from "../../layouts/AuthLayout";
+import {
+  getFirebaseErrorMessage,
+  signInAsAdmin,
+} from "../../services/firebaseAuth";
 
 export default function AdminLogin() {
   const navigate = useNavigate();
   const [form, setForm] = useState({ email: "", password: "" });
   const [loading, setLoading] = useState(false);
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     setLoading(true);
-    setTimeout(() => {
-      if (form.email.trim().toLowerCase() === "admin@pregnantcare.com" && form.password === "Admin123") {
-        localStorage.setItem("adminSession", "active");
-        localStorage.setItem("adminName", "Platform Admin");
-        localStorage.setItem("adminEmail", form.email.trim().toLowerCase());
-        toast.success("Welcome, Admin.");
-        navigate("/admin/dashboard");
-      } else {
-        toast.error("Invalid admin credentials.");
-      }
+    try {
+      await signInAsAdmin(form.email, form.password);
+      toast.success("Welcome, Admin.");
+      navigate("/admin/dashboard");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
       setLoading(false);
-    }, 500);
+    }
   };
 
   return (
     <AuthLayout title="Admin Login" subtitle="Access the Pregnant Care administration portal.">
       <div className="mb-5 rounded-xl border border-violet-100 bg-violet-50 p-4 text-xs text-slate-600">
-        <div className="mb-2 flex items-center gap-2 font-bold text-violet-700"><ShieldCheck size={17} /> Demo administrator</div>
-        admin@pregnantcare.com · Admin123
+        <div className="mb-2 flex items-center gap-2 font-bold text-violet-700"><ShieldCheck size={17} /> Protected administrator access</div>
+        An administrator account must be provisioned with the Firebase Admin SDK.
       </div>
       <form onSubmit={submit} className="space-y-5">
         <label className="block text-sm font-semibold text-slate-700">Email address

@@ -1,5 +1,13 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
+import { useAuth } from "./AuthContext";
+import {
+  createAccount,
+  getFirebaseErrorMessage,
+  sendPasswordReset,
+  signInForRole,
+  signOutAccount,
+} from "../services/firebaseAuth";
 
 import {
   doctorMockPatients,
@@ -14,7 +22,6 @@ import {
 const DoctorContext = createContext(null);
 
 const DOCTORS_KEY = "pregnantCareDoctors";
-const SESSION_KEY = "pregnantCareDoctorSession";
 const PATIENTS_KEY = "pregnantCarePatients";
 const REQUESTS_KEY = "pregnantCareRequests";
 const APPOINTMENTS_KEY = "pregnantCareAppointments";
@@ -27,7 +34,6 @@ const DEMO_DOCTOR = {
   email: "doctor@pregnantcare.com",
   phone: "08012345678",
   specialty: "Obstetrician",
-  password: "Password123",
   verificationStatus: "approved",
   clinicName: "Pregnant Care Clinic",
   qualification: "MBBS, FMCOG",
@@ -52,9 +58,14 @@ function readStorage(key, fallback) {
 }
 
 export function DoctorProvider({ children }) {
-  const [doctor, setDoctor] = useState(() =>
-    readStorage(SESSION_KEY, null)
-  );
+  const { user, profile, refreshProfile } = useAuth();
+  const [doctorOverride, setDoctorOverride] = useState(null);
+  const doctor =
+    user && profile?.role === "doctor"
+      ? doctorOverride?.id === user.uid
+        ? doctorOverride
+        : { ...profile, id: user.uid, email: user.email }
+      : null;
 
   const [patients, setPatients] = useState(() =>
     readStorage(PATIENTS_KEY, doctorMockPatients)
@@ -75,14 +86,6 @@ export function DoctorProvider({ children }) {
   const [notifications, setNotifications] = useState(() =>
     readStorage(NOTIFICATIONS_KEY, doctorMockNotifications)
   );
-
-  useEffect(() => {
-    if (doctor) {
-      localStorage.setItem(SESSION_KEY, JSON.stringify(doctor));
-    } else {
-      localStorage.removeItem(SESSION_KEY);
-    }
-  }, [doctor]);
 
   useEffect(() => {
     localStorage.setItem(PATIENTS_KEY, JSON.stringify(patients));
@@ -131,11 +134,19 @@ export function DoctorProvider({ children }) {
       return [DEMO_DOCTOR];
     }
 
-    if (stored.some((item) => item.email?.toLowerCase() === DEMO_DOCTOR.email)) {
-      return stored;
+    const safeStored = stored.map((item) => {
+      const safeItem = { ...item };
+      delete safeItem.password;
+      return safeItem;
+    });
+    if (safeStored.some((item) => item.email?.toLowerCase() === DEMO_DOCTOR.email)) {
+      if (safeStored.length !== stored.length || stored.some((item) => "password" in item)) {
+        saveDoctors(safeStored);
+      }
+      return safeStored;
     }
 
-    const withDemoAccount = [...stored, DEMO_DOCTOR];
+    const withDemoAccount = [...safeStored, DEMO_DOCTOR];
     saveDoctors(withDemoAccount);
     return withDemoAccount;
   };
@@ -146,89 +157,76 @@ export function DoctorProvider({ children }) {
 
   // DOCTOR AUTHENTICATION
 
-  const signup = (formData) => {
-    const doctors = getDoctors();
-
-    const emailExists = doctors.some(
-      (item) =>
-        item.email.toLowerCase() === formData.email.toLowerCase()
-    );
-
-    if (emailExists) {
-      return {
-        success: false,
-        message: "An account with this email already exists.",
+  const signup = async (formData) => {
+    try {
+      const { user: account } = await createAccount({
+        email: formData.email,
+        password: formData.password,
+        profile: {
+          role: "doctor",
+          fullName: formData.fullName.trim(),
+          phone: formData.phone.trim(),
+          specialty: formData.specialty,
+          verificationStatus: "not_submitted",
+          verificationData: null,
+        },
+      });
+      await refreshProfile(account.uid);
+      const newDoctor = {
+        id: account.uid,
+        fullName: formData.fullName.trim(),
+        email: account.email,
+        phone: formData.phone.trim(),
+        specialty: formData.specialty,
+        verificationStatus: "not_submitted",
+        verificationData: null,
+        createdAt: new Date().toISOString(),
       };
+      saveDoctors([
+        ...getDoctors().filter((item) => item.email !== newDoctor.email),
+        newDoctor,
+      ]);
+      setDoctorOverride(newDoctor);
+      return { success: true, message: "Account created successfully." };
+    } catch (error) {
+      return { success: false, message: getFirebaseErrorMessage(error) };
     }
-
-    const newDoctor = {
-      id: crypto.randomUUID(),
-      fullName: formData.fullName,
-      email: formData.email.toLowerCase(),
-      phone: formData.phone,
-      specialty: formData.specialty,
-      password: formData.password,
-      verificationStatus: "not_submitted",
-      verificationData: null,
-      createdAt: new Date().toISOString(),
-    };
-
-    saveDoctors([...doctors, newDoctor]);
-
-    return {
-      success: true,
-      message: "Registration successful. You can now log in.",
-    };
   };
 
-  const login = (email, password) => {
-    const foundDoctor = getDoctors().find(
-      (item) =>
-        item.email === email.toLowerCase() &&
-        item.password === password
-    );
-
-    if (!foundDoctor) {
-      return {
-        success: false,
-        message: "Invalid email or password.",
+  const login = async (email, password) => {
+    try {
+      const { user: account, profile: doctorProfile } = await signInForRole(
+        email,
+        password,
+        "doctor"
+      );
+      const signedInDoctor = {
+        ...doctorProfile,
+        id: account.uid,
+        email: account.email,
       };
+      setDoctorOverride(signedInDoctor);
+      return { success: true, doctor: signedInDoctor, message: "Login successful." };
+    } catch (error) {
+      return { success: false, message: getFirebaseErrorMessage(error) };
     }
-
-    const safeDoctor = { ...foundDoctor };
-    delete safeDoctor.password;
-    setDoctor(safeDoctor);
-
-    return {
-      success: true,
-      doctor: safeDoctor,
-      message: "Login successful.",
-    };
   };
 
-  const logout = () => setDoctor(null);
+  const logout = async () => {
+    await signOutAccount();
+    setDoctorOverride(null);
+  };
 
-  const resetPassword = (email, newPassword) => {
-    const doctors = getDoctors();
-
-    const doctorIndex = doctors.findIndex(
-      (item) => item.email === email.toLowerCase()
-    );
-
-    if (doctorIndex === -1) {
+  const resetPassword = async (email) => {
+    try {
+      await sendPasswordReset(email);
       return {
-        success: false,
-        message: "No account was found with this email.",
+        success: true,
+        message: "Password reset instructions have been sent to your email.",
       };
+    } catch (error) {
+      return { success: false, message: getFirebaseErrorMessage(error) };
     }
-
-    doctors[doctorIndex].password = newPassword;
-    saveDoctors(doctors);
-
-    return {
-      success: true,
-      message: "Password updated successfully.",
-    };
   };
 
   // DOCTOR VERIFICATION
@@ -268,7 +266,7 @@ export function DoctorProvider({ children }) {
 
     const safeDoctor = { ...updatedDoctor };
     delete safeDoctor.password;
-    setDoctor(safeDoctor);
+    setDoctorOverride(safeDoctor);
     addDoctorNotification({
       title: "Verification submitted",
       message: "Your professional verification application is awaiting review.",
@@ -307,7 +305,7 @@ export function DoctorProvider({ children }) {
     if (updated) {
       const safeDoctor = { ...updated };
       delete safeDoctor.password;
-      setDoctor(safeDoctor);
+      setDoctorOverride(safeDoctor);
     }
   };
 
@@ -654,7 +652,7 @@ const updateMedicalRecord = (recordId, recordData) => {
         : item
     );
     saveDoctors(doctors);
-    setDoctor(updatedDoctor);
+    setDoctorOverride(updatedDoctor);
     addDoctorNotification({
       title: "Profile updated",
       message: "Your professional profile information was saved.",
@@ -723,7 +721,7 @@ const updateMedicalRecord = (recordId, recordData) => {
       const updated = nextDoctors.find((item) => item.id === doctorId);
       const safeDoctor = { ...updated };
       delete safeDoctor.password;
-      setDoctor(safeDoctor);
+      setDoctorOverride(safeDoctor);
     }
 
     addDoctorNotification({

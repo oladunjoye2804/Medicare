@@ -25,21 +25,20 @@ export default function DoctorLogin() {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-
-    const result = login(formData.email.trim(), formData.password);
-
-    setLoading(false);
-
-    if (!result.success) {
-      toast.error(result.message);
-      return;
+    try {
+      const result = await login(formData.email.trim(), formData.password);
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success("Welcome back!");
+      navigate("/doctor/verification-status");
+    } finally {
+      setLoading(false);
     }
-
-    toast.success("Welcome back!");
-    navigate("/doctor/verification-status");
   };
 
   return (
@@ -48,10 +47,6 @@ export default function DoctorLogin() {
       subtitle="Sign in to access your doctor account."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
-        <div className="rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-slate-600">
-          <span className="font-bold text-emerald-800">Demo access:</span>{" "}
-          doctor@pregnantcare.com · Password123
-        </div>
         <div>
           <label className="block text-sm font-medium text-slate-700 mb-2">
             Email Address

@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import AuthLayout from "../../../layouts/AuthLayout";
 import { useDoctor } from "../../../contexts/DoctorContext";
+import toast from "react-hot-toast";
 
 export default function VerificationStatus() {
   const { doctor, logout } = useDoctor();
@@ -73,8 +74,13 @@ export default function VerificationStatus() {
 
   const StatusIcon = currentStatus.icon;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
     navigate("/doctor/login");
   };
 

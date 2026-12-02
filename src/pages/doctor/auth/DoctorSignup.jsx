@@ -29,7 +29,7 @@ export default function DoctorSignup() {
     });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (formData.password.length < 8) {
@@ -43,18 +43,17 @@ export default function DoctorSignup() {
     }
 
     setLoading(true);
-
-    const result = signup(formData);
-
-    setLoading(false);
-
-    if (!result.success) {
-      toast.error(result.message);
-      return;
+    try {
+      const result = await signup(formData);
+      if (!result.success) {
+        toast.error(result.message);
+        return;
+      }
+      toast.success(result.message);
+      navigate("/doctor/verification-status");
+    } finally {
+      setLoading(false);
     }
-
-    toast.success(result.message);
-    navigate("/doctor/login");
   };
 
   return (

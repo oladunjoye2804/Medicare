@@ -17,6 +17,7 @@ import {
   Settings,
 } from "lucide-react";
 import { useDoctor } from "../contexts/DoctorContext";
+import toast from "react-hot-toast";
 
 const navigation = [
   {
@@ -79,8 +80,13 @@ export default function DoctorLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
     navigate("/doctor/login");
   };
 

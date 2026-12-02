@@ -5,13 +5,16 @@ import { BrowserRouter } from "react-router-dom";
 import "./index.css";
 import App from "./App.jsx";
 import { DoctorProvider } from "./contexts/DoctorContext";
+import { AuthProvider } from "./contexts/AuthContext";
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
-      <DoctorProvider>
-        <App />
-      </DoctorProvider>
+      <AuthProvider>
+        <DoctorProvider>
+          <App />
+        </DoctorProvider>
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>
 );

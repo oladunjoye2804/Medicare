@@ -3,10 +3,16 @@ import { useNavigate } from "react-router-dom";
 import {
   Users, Stethoscope, CalendarDays, UserPlus, ShieldCheck,
   Search, CheckCircle2, XCircle, Clock3, Eye, X, Bell, Trash2,
-  Save, Lock, LogOut
+  Lock, LogOut
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useDoctor } from "../../contexts/DoctorContext";
+import { useAuth } from "../../contexts/AuthContext";
+import {
+  getFirebaseErrorMessage,
+  sendPasswordReset,
+  signOutAccount,
+} from "../../services/firebaseAuth";
 
 const read = (key, fallback) => {
   try {
@@ -147,10 +153,51 @@ export function AdminNotifications() {
 
 export function AdminSettings() {
   const navigate = useNavigate();
-  const [password, setPassword] = useState({ next: "", confirm: "" });
-  const [name, setName] = useState(localStorage.getItem("adminName") || "Platform Admin");
-  const saveProfile = (event) => { event.preventDefault(); localStorage.setItem("adminName", name); toast.success("Admin profile updated."); };
-  const changePassword = (event) => { event.preventDefault(); if (password.next.length < 8) return toast.error("Password must be at least 8 characters."); if (password.next !== password.confirm) return toast.error("Passwords do not match."); toast.success("Demo password updated."); setPassword({ next: "", confirm: "" }); };
-  const logout = () => { localStorage.removeItem("adminSession"); navigate("/admin/login"); toast.success("Logged out successfully."); };
-  return <div><Heading title="Admin Settings" subtitle="Manage the local administrator account." /><div className="grid gap-6 lg:grid-cols-2"><section className="rounded-2xl border border-slate-100 bg-white p-6"><h2 className="font-bold text-slate-800">Admin Profile</h2><form onSubmit={saveProfile} className="mt-5 space-y-4"><label className="block text-sm font-medium">Display name<input value={name} onChange={(e) => setName(e.target.value)} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label><label className="block text-sm font-medium">Email address<input value={localStorage.getItem("adminEmail") || "admin@pregnantcare.com"} readOnly className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3" /></label><button className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-bold text-white"><Save size={16} /> Save Profile</button></form></section><section className="rounded-2xl border border-slate-100 bg-white p-6"><h2 className="font-bold text-slate-800">Change Password</h2><form onSubmit={changePassword} className="mt-5 space-y-4">{[["next", "New password"], ["confirm", "Confirm password"]].map(([key, label]) => <label key={key} className="block text-sm font-medium">{label}<input type="password" value={password[key]} onChange={(e) => setPassword((old) => ({ ...old, [key]: e.target.value }))} required className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3" /></label>) }<button className="inline-flex items-center gap-2 rounded-xl border border-violet-300 px-5 py-3 text-sm font-bold text-violet-700"><Lock size={16} /> Update Password</button></form></section></div><button onClick={logout} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-red-50 px-5 py-3 text-sm font-bold text-red-600"><LogOut size={17} /> Sign Out</button></div>;
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(false);
+  const changePassword = async (event) => {
+    event.preventDefault();
+    if (!user?.email) return;
+    setLoading(true);
+    try {
+      await sendPasswordReset(user.email);
+      toast.success("Password reset instructions have been sent to your email.");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
+  };
+  const logout = async () => {
+    try {
+      await signOutAccount();
+      toast.success("Logged out successfully.");
+      navigate("/admin/login");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    }
+  };
+  return (
+    <div>
+      <Heading title="Admin Settings" subtitle="Manage your Firebase administrator account." />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-2xl border border-slate-100 bg-white p-6">
+          <h2 className="font-bold text-slate-800">Admin Profile</h2>
+          <p className="mt-4 text-sm text-slate-600">Signed in as {user?.displayName || user?.email}</p>
+        </section>
+        <section className="rounded-2xl border border-slate-100 bg-white p-6">
+          <h2 className="font-bold text-slate-800">Change Password</h2>
+          <p className="mt-2 text-sm text-slate-500">Firebase can email a secure reset link to your administrator address.</p>
+          <form onSubmit={changePassword} className="mt-5">
+            <button disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-violet-300 px-5 py-3 text-sm font-bold text-violet-700 disabled:opacity-60">
+              <Lock size={16} /> {loading ? "Sending..." : "Send Reset Link"}
+            </button>
+          </form>
+        </section>
+      </div>
+      <button onClick={logout} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-red-50 px-5 py-3 text-sm font-bold text-red-600">
+        <LogOut size={17} /> Sign Out
+      </button>
+    </div>
+  );
 }

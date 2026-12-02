@@ -4,35 +4,26 @@ import { Link } from "react-router-dom";
 import { Mail } from "lucide-react";
 import AuthLayout from "../../layouts/AuthLayout";
 import toast from "react-hot-toast";
+import {
+  getFirebaseErrorMessage,
+  sendPasswordReset,
+} from "../../services/firebaseAuth";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-
-    const savedAccount = JSON.parse(
-      localStorage.getItem("motherAccount") || "null"
-    );
-
-    const requestedEmail = email.trim().toLowerCase();
-    const accountExists =
-      requestedEmail === "demo@pregnantcare.com" ||
-      (savedAccount &&
-        savedAccount.email.toLowerCase() === requestedEmail);
-
-    window.setTimeout(() => {
-      setLoading(false);
-
-      if (!accountExists) {
-        toast.error("No account was found for that email.");
-        return;
-      }
-
+    try {
+      await sendPasswordReset(email);
       toast.success("Password recovery instructions have been prepared.");
-    }, 600);
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -67,7 +58,7 @@ function ForgotPassword() {
           disabled={loading}
           className="w-full bg-green-800 text-white py-4 rounded-xl font-bold hover:bg-green-900 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {loading ? "Checking account..." : "Recover Account"}
+          {loading ? "Sending email..." : "Send Reset Link"}
         </button>
 
       </form>

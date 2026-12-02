@@ -39,6 +39,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import toast from "react-hot-toast";
+import { signOutAccount } from "../../services/firebaseAuth";
 import {
   readNotifications,
   saveNotifications,
@@ -162,7 +163,13 @@ function MotherDashboard() {
     navigate(sectionIds[page] || "/mother/dashboard");
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await signOutAccount();
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
     localStorage.removeItem("motherName");
     localStorage.removeItem("motherEmail");
     localStorage.removeItem("motherSession");

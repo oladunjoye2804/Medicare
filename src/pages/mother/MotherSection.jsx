@@ -11,6 +11,7 @@ import {
   BookOpen, Check, XCircle
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { signOutAccount } from "../../services/firebaseAuth";
 import {
   addNotification,
   readNotifications,
@@ -19,6 +20,10 @@ import {
   markAllNotificationsRead,
   deleteNotification,
 } from "../../services/notifications";
+import {
+  getFirebaseErrorMessage,
+  sendPasswordReset,
+} from "../../services/firebaseAuth";
 
 const readData = (key, fallback) => {
   try {
@@ -60,7 +65,13 @@ function MotherLayout({ title, subtitle, children }) {
   const name = localStorage.getItem("motherName") || "Sarah";
   const activePath = window.location.pathname;
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await signOutAccount();
+    } catch (error) {
+      toast.error(error.message);
+      return;
+    }
     localStorage.removeItem("motherName");
     localStorage.removeItem("motherEmail");
     localStorage.removeItem("motherSession");
@@ -1080,9 +1091,7 @@ export function MotherProfile() {
     updates: false,
   }));
 
-  const [passwordForm, setPasswordForm] = useState({
-    current: "", next: "", confirm: ""
-  });
+  const [passwordLoading, setPasswordLoading] = useState(false);
 
   const [profilePicture, setProfilePicture] = useState(
     readData("motherProfilePicture", "")
@@ -1148,39 +1157,17 @@ export function MotherProfile() {
     toast.success("Preference updated.");
   };
 
-  const updatePassword = (e) => {
+  const updatePassword = async (e) => {
     e.preventDefault();
-
-    const account = readData("motherAccount", null);
-    if (!account) {
-      toast.error("No local account is available to update.");
-      return;
+    setPasswordLoading(true);
+    try {
+      await sendPasswordReset(form.email);
+      toast.success("Password reset instructions have been sent to your email.");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
+      setPasswordLoading(false);
     }
-
-    if (passwordForm.current !== account.password) {
-      toast.error("Current password is incorrect.");
-      return;
-    }
-
-    if (passwordForm.next.length < 8) {
-      toast.error("New password must be at least 8 characters.");
-      return;
-    }
-
-    if (passwordForm.next !== passwordForm.confirm) {
-      toast.error("Passwords do not match.");
-      return;
-    }
-
-    saveData("motherAccount", { ...account, password: passwordForm.next });
-    addNotification({
-      title: "Password updated",
-      message: "Your local demo account password was changed.",
-      link: "/mother/profile",
-      type: "security",
-    });
-    toast.success("Password updated for this demo account.");
-    setPasswordForm({ current: "", next: "", confirm: "" });
   };
 
   return (
@@ -1289,22 +1276,10 @@ export function MotherProfile() {
             </form>
           </Panel>
 
-          <Panel title="Change Password" subtitle="Update the password stored for this local demo account">
+          <Panel title="Change Password" subtitle="Firebase will email you a secure password reset link">
             <form onSubmit={updatePassword} className="space-y-4">
-              {[
-                ["current", "Current password"],
-                ["next", "New password"],
-                ["confirm", "Confirm new password"],
-              ].map(([key, label]) => (
-                <label key={key} className="block text-xs font-semibold text-gray-600">
-                  {label}
-                  <input type="password" value={passwordForm[key]}
-                    onChange={(e) => setPasswordForm((old) => ({ ...old, [key]: e.target.value }))}
-                    required className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-sm outline-none focus:border-[#174C3A]" />
-                </label>
-              ))}
-              <button className="rounded-xl border border-[#174C3A] px-5 py-3 text-xs font-bold text-[#174C3A] hover:bg-[#F1F6F2]">
-                Update Password
+              <button disabled={passwordLoading} className="rounded-xl border border-[#174C3A] px-5 py-3 text-xs font-bold text-[#174C3A] hover:bg-[#F1F6F2] disabled:opacity-60">
+                {passwordLoading ? "Sending..." : "Send Reset Link"}
               </button>
             </form>
           </Panel>
@@ -1312,7 +1287,7 @@ export function MotherProfile() {
       </div>
 
       <div className="rounded-xl bg-[#F0F5EF] p-4 text-xs leading-6 text-gray-600">
-        <strong className="text-[#174C3A]">Privacy notice:</strong> This frontend demonstration stores profile details, preferences and demo account information in browser localStorage. It is not a secure clinical record system.
+        <strong className="text-[#174C3A]">Privacy notice:</strong> Authentication uses Firebase, but this frontend demo still stores profile details, preferences and healthcare records in browser localStorage. Do not use it to store real patient data.
       </div>
     </MotherLayout>
   );

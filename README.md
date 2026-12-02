@@ -1,12 +1,13 @@
 # Pregnant Care
 
-Pregnant Care is a responsive maternal healthcare frontend built with React and Vite. It includes separate Mother, Doctor, and Admin portals connected with browser localStorage mock data.
+Pregnant Care is a responsive maternal healthcare frontend built with React and Vite. Mother and Doctor accounts use Firebase Authentication, with basic role/profile details stored in Firestore. Most portal data is still local demo data.
 
 ## Technologies
 
 - React 19
 - Vite
 - React Router
+- Firebase Authentication and Firestore
 - Tailwind CSS v4
 - Lucide React
 - react-hot-toast
@@ -14,10 +15,15 @@ Pregnant Care is a responsive maternal healthcare frontend built with React and 
 
 ## Installation
 
-```bash
+```powershell
 npm install
+Copy-Item .env.example .env.local
 npm run dev
 ```
+
+Before running the app, create a Firebase project and Web app, enable **Authentication → Email/Password**, create a Firestore database, and fill in the `VITE_FIREBASE_*` values in `.env.local` from Firebase project settings. Paste the contents of `firestore.rules` into **Firestore Database → Rules** and publish them. `.env.local` is ignored by Git.
+
+The Admin portal requires an account with the `admin: true` Firebase custom claim. Set that claim only with the Firebase Admin SDK in a trusted server or one-time administrative script. Never set admin claims from this browser app.
 
 Production build:
 
@@ -26,22 +32,16 @@ npm run build
 npm run preview
 ```
 
-## Demo Login Credentials
+## Authentication
 
-| Portal | Email | Password |
-|---|---|---|
-| Mother | demo@pregnantcare.com | Password123 |
-| Doctor | doctor@pregnantcare.com | Password123 |
-| Admin | admin@pregnantcare.com | Admin123 |
-
-New mother, doctor, and local doctor profiles can also be created through their registration and signup screens.
+Mother and Doctor accounts are created and authenticated with Firebase Auth. Their role and basic profile are written to `users/{uid}` in Firestore. Password reset uses Firebase email links. The former localStorage demo credentials are no longer used for login.
 
 ## Available Features
 
 ### Mother Portal
 
 - Registration and login
-- Password reset demo
+- Firebase password reset email
 - Pregnancy tracker and journal
 - Appointment requests
 - Doctor discovery and local connection requests
@@ -70,12 +70,11 @@ New mother, doctor, and local doctor profiles can also be created through their 
 - Platform notifications
 - Administrator profile and settings
 
-## Shared Demo Data
+## Demo Data Limitations
 
-The application stores demo records in browser localStorage. Portal actions update keys such as:
+Beyond authentication and the Firestore user profile, portal records are still demonstration data stored in browser localStorage. They are not shared across users or devices and should not contain real patient information. Portal actions update keys such as:
 
 - `pregnantCareDoctors`
-- `pregnantCareDoctorSession`
 - `pregnantCarePatients`
 - `pregnantCareRequests`
 - `pregnantCareAppointments`
@@ -101,11 +100,7 @@ src/
   main.jsx        React and provider entry point
 ```
 
-## Before Firebase or Backend Integration
-
-This project currently uses localStorage for authentication and data persistence. It is intentionally a frontend demonstration and not production authentication or clinical record storage.
-
-Firebase or a backend will be required for:
+Firebase Authentication secures sign-in, but a production healthcare application still needs a backend/Firestore migration for:
 
 - Secure authentication and password hashing
 - Server-side authorization and role enforcement

@@ -5,6 +5,8 @@ import {
   UserPlus, Bell, Settings, LogOut, Menu, X
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { useAuth } from "../contexts/AuthContext";
+import { signOutAccount } from "../services/firebaseAuth";
 
 const items = [
   { label: "Dashboard", path: "/admin/dashboard", icon: LayoutDashboard },
@@ -18,15 +20,18 @@ const items = [
 
 export default function AdminLayout() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  const name = localStorage.getItem("adminName") || "Administrator";
+  const name = user?.displayName || user?.email || "Administrator";
 
-  const logout = () => {
-    localStorage.removeItem("adminSession");
-    localStorage.removeItem("adminName");
-    localStorage.removeItem("adminEmail");
+  const logout = async () => {
+    try {
+    await signOutAccount();
     toast.success("Admin logged out.");
     navigate("/admin/login");
+    } catch (error) {
+    toast.error(error.message);
+    }
   };
 
   return (

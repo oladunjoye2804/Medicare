@@ -4,6 +4,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { Mail, Lock, Eye, EyeOff } from "lucide-react";
 import AuthLayout from "../../layouts/AuthLayout";
 import toast from "react-hot-toast";
+import {
+  getFirebaseErrorMessage,
+  signInForRole,
+} from "../../services/firebaseAuth";
 
 function MotherLogin() {
   const navigate = useNavigate();
@@ -15,53 +19,25 @@ function MotherLogin() {
     password: "",
   });
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const email = form.email.trim().toLowerCase();
     setLoading(true);
 
-    window.setTimeout(() => {
-      let savedAccount = null;
-      let invalidAccountData = false;
-      try {
-        savedAccount = JSON.parse(localStorage.getItem("motherAccount") || "null");
-      } catch {
-        invalidAccountData = true;
-      }
-
-      const isDemoAccount =
-        email === "demo@pregnantcare.com" &&
-        form.password === "Password123";
-
-      const isSavedAccount =
-        savedAccount &&
-        typeof savedAccount.email === "string" &&
-        savedAccount.email.toLowerCase() === email &&
-        savedAccount.password === form.password;
-
-      if (!isDemoAccount && !isSavedAccount) {
-        setLoading(false);
-        toast.error(
-          invalidAccountData
-            ? "Saved account data is invalid. Use the demo account or register again."
-            : "Email or password is incorrect."
-        );
-        return;
-      }
-
-      const accountName = isSavedAccount
-        ? savedAccount.fullName
-        : "Sarah";
-
+    try {
+      const { user, profile } = await signInForRole(email, form.password, "mother");
+      const accountName = profile.fullName || user.displayName || "Mother";
       localStorage.setItem("motherSession", "active");
       localStorage.setItem("motherName", accountName);
-      localStorage.setItem("motherEmail", email);
-
+      localStorage.setItem("motherEmail", user.email || email);
       toast.success(`Welcome back, ${accountName}!`);
       navigate("/mother/dashboard");
+    } catch (error) {
+      toast.error(getFirebaseErrorMessage(error));
+    } finally {
       setLoading(false);
-    }, 650);
+    }
   };
 
   return (
@@ -71,11 +47,6 @@ function MotherLogin() {
     >
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <div className="rounded-xl border border-green-100 bg-[#F4F8F4] px-4 py-3 text-xs leading-5 text-gray-600">
-          <span className="font-bold text-[#174C38]">Demo access:</span>{" "}
-          demo@pregnantcare.com · Password123
-        </div>
-
         <div>
           <label className="block text-sm font-semibold mb-2">
             Email Address

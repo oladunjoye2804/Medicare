@@ -31,6 +31,7 @@ import VerificationStatus from "./pages/doctor/verification/VerificationStatus";
 
 // Doctor dashboard and layout
 import { useDoctor } from "./contexts/DoctorContext";
+import { useAuth } from "./contexts/AuthContext";
 import DoctorLayout from "./layouts/DoctorLayout";
 import DoctorDashboard from "./pages/doctor/dashboard/DoctorDashboard";
 
@@ -60,10 +61,10 @@ import {
 
 // Mother route protection
 function MotherRoute({ children }) {
-  const authenticated =
-    localStorage.getItem("motherSession") === "active";
+  const { user, profile, loading } = useAuth();
 
-  return authenticated
+  if (loading) return <p className="p-8 text-center">Checking your account...</p>;
+  return user && profile?.role === "mother"
     ? children
     : <Navigate to="/mother/login" replace />;
 }
@@ -71,8 +72,10 @@ function MotherRoute({ children }) {
 // Doctor route protection
 function DoctorDashboardAccess() {
   const { doctor } = useDoctor();
+  const { user, profile, loading } = useAuth();
 
-  if (!doctor) {
+  if (loading) return <p className="p-8 text-center">Checking your account...</p>;
+  if (!user || profile?.role !== "doctor" || !doctor) {
     return <Navigate to="/doctor/login" replace />;
   }
 
@@ -84,9 +87,9 @@ function DoctorDashboardAccess() {
 }
 
 function AdminRoute({ children }) {
-  return localStorage.getItem("adminSession") === "active"
-    ? children
-    : <Navigate to="/admin/login" replace />;
+  const { user, isAdmin, loading } = useAuth();
+  if (loading) return <p className="p-8 text-center">Checking your account...</p>;
+  return user && isAdmin ? children : <Navigate to="/admin/login" replace />;
 }
 
 function App() {
